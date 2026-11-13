@@ -25,22 +25,16 @@ struct IDRACConfig: Equatable, Sendable {
 
 enum IDRACError: LocalizedError, Equatable {
     case notConfigured
-    case ipmitoolNotFound
-    case launchFailed(String)
     case timedOut(command: String, seconds: Int)
     case commandFailed(command: String, exitCode: Int32, stderr: String)
     case unexpectedOutput(command: String, output: String)
-    /// The native IPMI client (iOS) doesn't implement this ipmitool-style command.
+    /// The native IPMI client doesn't implement this ipmitool-style command.
     case unsupportedCommand(String)
 
     var errorDescription: String? {
         switch self {
         case .notConfigured:
             return "The iDRAC host, username, and password haven't been set. Open Settings to add them."
-        case .ipmitoolNotFound:
-            return "ipmitool wasn't found in /opt/homebrew/bin or /usr/local/bin. Install it with “brew install ipmitool”."
-        case .launchFailed(let reason):
-            return "Couldn't launch ipmitool: \(reason)"
         case .timedOut(let command, let seconds):
             return "“\(command)” got no response within \(seconds) seconds. Check that the iDRAC is reachable (on Tailscale, check that the subnet route is up) and that IPMI over LAN is enabled."
         case .commandFailed(let command, let exitCode, let stderr):

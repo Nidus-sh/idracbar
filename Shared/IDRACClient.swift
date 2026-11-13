@@ -1,8 +1,8 @@
 import Foundation
 
-/// iOS counterpart of the Mac app's ipmitool-based `IDRACClient`, with the same API.
+/// IPMI client shared by the Mac and iOS apps.
 ///
-/// iOS apps can't run ipmitool, so this speaks IPMI 2.0 (RMCP+) directly over UDP port 623
+/// Sandboxed apps can't run ipmitool, so this speaks IPMI 2.0 (RMCP+) directly over UDP port 623
 /// through `RMCPPlusSession`. It accepts the same ipmitool-style commands the shared
 /// controllers send (`chassis power …`, `raw …`, `sdr type …`) and returns text in the
 /// format ipmitool prints, so `PowerController` and `SensorParser` work unchanged.
@@ -15,7 +15,7 @@ final class IDRACClient: @unchecked Sendable {
     /// IPMI's UDP port. Only changed by tests that talk to a simulated BMC.
     var port: UInt16 = RMCPPlusSession.defaultPort
 
-    private let queue = DispatchQueue(label: "iDRACMobile.ipmi", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "iDRAC.ipmi", qos: .userInitiated)
     private let lock = NSLock()
     private var storedConfig: IDRACConfig
     /// Sensor definitions for the current host and user. Reading the repository takes

@@ -373,7 +373,7 @@ private struct SectionTitle: View {
     }
 }
 
-/// Shows ipmitool's stderr, or another error message, as selectable text.
+/// Shows the IPMI error output, or another error message, as selectable text.
 private struct ErrorBanner: View {
     let message: String
     var onDismiss: (() -> Void)?
