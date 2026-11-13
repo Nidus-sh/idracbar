@@ -148,6 +148,33 @@ final class FanController: ObservableObject {
         }
     }
 
+    /// Shows Manual mode at `percent` without sending anything. The iOS app uses this at
+    /// launch when the user has opted to leave the fans in manual mode between launches,
+    /// since IPMI has no command to read the current fan mode back.
+    func adoptPersistedManual(percent: Int) {
+        let safePercent = Self.clamp(percent)
+        mode = .manual
+        appliedPercent = safePercent
+        sliderPercent = Double(safePercent)
+    }
+
+    /// Sends the manual-mode and speed commands again for the current manual speed.
+    /// An iDRAC reset or reboot quietly returns the fans to Auto, so the iOS app calls this
+    /// at launch and when it comes back to the foreground to keep a manual speed in place.
+    func reassertManual() async {
+        guard mode == .manual, !isChangingMode else { return }
+        isChangingMode = true
+        defer { isChangingMode = false }
+        let percent = Self.clamp(Double(appliedPercent ?? Self.clamp(sliderPercent)))
+        do {
+            try await client.run(Self.enableManualCommand)
+            try await sendSpeed(percent)
+            actionError = nil
+        } catch {
+            actionError = "Couldn't reapply the manual fan speed of \(percent)%. \(error.localizedDescription)"
+        }
+    }
+
     /// Called from the app delegate while quitting. Blocks for up to `timeout` seconds.
     nonisolated func restoreAutomaticBeforeQuit(timeout: TimeInterval = 8) {
         guard client.isConfigured else { return }

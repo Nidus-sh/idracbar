@@ -11,6 +11,8 @@ A macOS menu bar app for controlling a Dell PowerEdge server through its iDRAC o
 
 Requires macOS 13 Ventura or later. The app uses no third-party Swift packages. It runs commands through the `ipmitool` command-line tool.
 
+There's also an **iOS/iPadOS app** (`iDRACMobile`) with the same power, fan, and sensor controls. It talks IPMI directly, so it doesn't need ipmitool. See [iOS app](#ios-app).
+
 > [!WARNING]
 > Manual fan control turns off the iDRAC's thermal protection. If the fans spin too slowly, the hardware can overheat. If the app crashes or is force-quit while the fans are in Manual mode, **they stay at that fixed speed**. See [Safety](#safety).
 
@@ -112,16 +114,45 @@ The `raw 0x30 0x30 …` fan commands are Dell OEM extensions. They work on 12th-
 
 ---
 
+## iOS app
+
+The `iDRACMobile` target is an iPhone and iPad app (iOS 17 or later) with the same features as the menu bar app: power state and actions (shutdowns ask for confirmation), Auto/Manual fan control with the same 15% floor and debounced slider, fan RPM, temperatures, and the over-temperature warning. Pull down to refresh. It also polls every 15 seconds while it's open.
+
+iOS apps can't run `ipmitool`, so the app includes its own IPMI 2.0 (RMCP+) client in `iDRACMobile/IPMI/`. It uses the same cipher suite as `ipmitool -I lanplus` (suite 3: RAKP-HMAC-SHA1, HMAC-SHA1-96, AES-CBC-128) over UDP port 623, so the iDRAC setup in [step 2](#2-enable-ipmi-over-lan-in-the-idrac) applies unchanged. The sensor list is read from the iDRAC's SDR repository on the first refresh (this takes a few seconds) and is reused after that.
+
+**Build and run:** select the **iDRACMobile** scheme, pick a simulator or your device, and press **⌘R**. To install on a real iPhone, choose your team under **Signing & Capabilities** first. The first time the app connects, iOS asks for **Local Network** access. Allow it, or the app can't reach an iDRAC on your LAN.
+
+**Settings:** tap the gear icon. The host field accepts `host`, `host:port`, or `[ipv6]:port`. The password is stored in the iOS Keychain. To use the app away from home, connect the phone to Tailscale with **Use Tailscale subnets** turned on (see [Connecting over Tailscale](#connecting-over-tailscale)).
+
+### Fan safety on iOS
+
+On iOS, **a manual fan speed is permanent by default.** It stays in place after you leave or close the app, until you switch back to Auto. The app remembers the speed, since IPMI can't read the fan mode back, and shows it at the next launch. It also re-sends the speed at launch and whenever the app returns to the foreground, because an iDRAC reset or reboot quietly puts the fans back on Auto.
+
+**While the app is closed, nothing watches temperatures and the iDRAC's thermal protection stays off.** The temperature warning only appears while the app is open. To have the fans go back to Auto whenever you leave the app instead, turn on **Settings → Return fans to Auto when leaving the app**. The Mac app is unchanged: it restores Auto on quit.
+
+---
+
 ## Project layout
+
+Code shared by both apps is in `Shared/`. Mac-only code is in `iDRACBar/`, and iOS-only code is in `iDRACMobile/`. Each app has its own `IDRACClient` with the same API, so the shared controllers work with either one.
 
 | File | Role |
 | --- | --- |
-| `IDRACClient.swift` | Runs `ipmitool` with `Process` on a serial background queue. Passes the password in `IPMI_PASSWORD` with `-E`, enforces a timeout, and turns stderr into readable errors. |
-| `PowerController.swift` | Power status polling and the On, Soft, and Off actions. |
-| `FanController.swift` | Fan mode, debounced speed control, the minimum-speed floor, and the SDR parser for fan and temperature readings. |
-| `KeychainStore.swift` | Saves and reads the password in the Keychain. |
-| `SettingsView.swift` | The Settings window, Test Connection, and the `AppSettings` keys. |
-| `MenuContentView.swift` | The menu bar window UI. |
-| `iDRACBarApp.swift` | App entry point, `AppModel` (15-second polling), and the app delegate (restores Auto on quit). |
+| `Shared/IDRACConfig.swift` | Connection details, and `IDRACError` with its readable error hints. |
+| `Shared/AppModel.swift` | Coordinates the controllers and the 15-second poll. |
+| `Shared/AppSettings.swift` | UserDefaults keys and loading the saved config. |
+| `iDRACBar/IDRACClient.swift` | Runs `ipmitool` with `Process` on a serial background queue. Passes the password in `IPMI_PASSWORD` with `-E`, enforces a timeout, and turns stderr into readable errors. |
+| `Shared/PowerController.swift` | Power status polling and the On, Soft, and Off actions. |
+| `Shared/FanController.swift` | Fan mode, debounced speed control, the minimum-speed floor, and the SDR parser for fan and temperature readings. |
+| `Shared/KeychainStore.swift` | Saves and reads the password in the Keychain. |
+| `iDRACBar/SettingsView.swift` | The Settings window and Test Connection. |
+| `iDRACBar/MenuContentView.swift` | The menu bar window UI. |
+| `iDRACBar/iDRACBarApp.swift` | App entry point and the app delegate (restores Auto on quit). |
+| `iDRACMobile/IDRACClient.swift` | iOS client. Accepts the same ipmitool-style commands and returns ipmitool-style output, using the native IPMI client. |
+| `iDRACMobile/IPMI/RMCPPlusSession.swift` | IPMI 2.0 RMCP+ session: Open Session, RAKP 1–4, AES-encrypted and HMAC-signed messages, retries. |
+| `iDRACMobile/IPMI/SensorRepository.swift` | Walks the SDR repository, reads sensors, and converts raw readings. |
+| `iDRACMobile/IPMI/UDPSocket.swift` | Connected UDP socket with deadline-based receive. |
+| `iDRACMobile/ContentView.swift`, `MobileSettingsView.swift` | iOS UI. |
+| `iDRACMobile/iDRACMobileApp.swift` | iOS entry point and background fan safety (`FanLifecycle`). |
 
 Created in [T3 Code](https://t3.codes).
